@@ -1,0 +1,89 @@
+# OSIRIS en Termux y NetHunter
+
+Instalador autoinstalable para [simplifaisoul/osiris](https://github.com/simplifaisoul/osiris) (Next.js 16).
+Funciona en **Termux** y en **NetHunter / Kali / Debian**. Detecta el entorno solo.
+
+## Instalación
+
+```bash
+bash install-osiris.sh --start     # instala y arranca
+bash install-osiris.sh             # solo instala
+```
+
+Variables opcionales:
+
+```bash
+OSIRIS_DIR=~/mi-osiris OSIRIS_PORT=3000 bash install-osiris.sh
+```
+
+Es seguro volver a ejecutarlo: actualiza el repo y no duplica nada.
+
+## Uso
+
+| Comando | Qué hace |
+|---|---|
+| `osiris-start` | Arranca en `http://127.0.0.1:3000` (solo este equipo) |
+| `osiris-start --lan` | Visible en tu red local (la app no tiene login: úsalo solo en redes que controles) |
+| `osiris-start --port N` | Cambia el puerto |
+| `osiris-start --prod` | Build + `next start` (pesado en teléfono) |
+| `osiris-update` | `git pull`, reinstala dependencias y reaplica el parche |
+
+La primera carga compila y puede tardar varios minutos en teléfono. Deja la terminal abierta hasta ver `GET / 200`.
+
+Si `osiris-start` no se encuentra (Kali/NetHunter), el instalador ya agrega `~/.local/bin` a `~/.bashrc` y `~/.zshrc`. En la terminal actual:
+
+```bash
+export PATH="$PATH:$HOME/.local/bin"
+```
+
+## Qué hace el instalador
+
+1. Instala `git`, `curl` y Node.js >= 20.9 (`pkg` en Termux, `apt` + NodeSource en Kali).
+2. Clona el repo en `~/osiris` y crea `.env` desde `.env.example`.
+3. Ajusta el heap de Node según tu RAM.
+4. Instala dependencias con `npm ci`.
+5. Copia el worker de MapLibre.
+6. Crea `osiris-start` y `osiris-update`.
+
+**Solo en Termux** (Android no tiene binarios nativos de Next ni de `sharp`):
+- instala `@next/swc-wasm-nodejs` (SWC en WebAssembly);
+- instala `sharp` en su versión WASM (best-effort);
+- arranca con `next dev --webpack`, porque Turbopack no funciona en Android.
+
+**En NetHunter/Kali** usa los binarios nativos y Turbopack.
+
+## Mapa base
+
+OSIRIS necesita un servidor de teselas (`BASEMAP_URL` + `BASEMAP_TILESET` en `.env`); sin él, `/api/basemap/style` responde 503.
+
+Para funcionar sin servidor propio, el instalador aplica un parche a `src/app/api/basemap/[...path]/route.ts` y pone `BASEMAP_FALLBACK=openfreemap` en `.env`. Con eso se usa el estilo oscuro de [OpenFreeMap](https://openfreemap.org) (sin clave, requiere internet):
+
+- Prueba los estilos `dark`, `fiord`, `positron` y `liberty` en ese orden. Puedes fijar uno con `BASEMAP_FALLBACK_STYLE`.
+- Las teselas y el sprite se cargan directo de OpenFreeMap.
+- Las fuentes pasan por tu servidor; si falta `Noto Sans Bold`, se usa `Noto Sans Regular`.
+
+Si defines tu propio `BASEMAP_URL`, el parche no interviene. Si el parche no encaja con una copia modificada, el instalador avisa y sigue.
+
+## Diagnóstico
+
+Con el servidor corriendo:
+
+```bash
+bash diagnose-osiris.sh ~/osiris 3000
+TSC=1 bash diagnose-osiris.sh      # además corre tsc --noEmit
+```
+
+Es de solo lectura: revisa Node, dependencias, `.env`, endpoints del mapa, `git status` y el estado de OpenFreeMap.
+
+## Limitaciones conocidas
+
+- Sin internet no hay mapa base.
+- El navegador debe soportar **WebGL2** (MapLibre 6): compruébalo en <https://get.webgl.org/webgl2/>.
+- En Termux la primera compilación (SWC en WebAssembly) es lenta.
+- No se verificó el dibujo del mapa en un teléfono real ni que `Noto Sans Bold` exista en OpenFreeMap.
+- La detección en cámaras depende de `sharp`; en Termux usa la versión WASM.
+
+## Archivos
+
+- `install-osiris.sh`: instalador (incluye el parche del mapa base).
+- `diagnose-osiris.sh`: diagnóstico de solo lectura.
